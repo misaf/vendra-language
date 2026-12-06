@@ -10,67 +10,80 @@ use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
+use Filament\Resources\Resource;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\Column;
-use Filament\Tables\Columns\SpatieMediaLibraryImageColumn;
 use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Columns\ToggleColumn;
 use Filament\Tables\Enums\FiltersLayout;
 use Filament\Tables\Filters\QueryBuilder;
-use Filament\Tables\Filters\QueryBuilder\Constraints\BooleanConstraint;
+use Filament\Tables\Filters\QueryBuilder\Constraints\TextConstraint;
 use Filament\Tables\Table;
+use Misaf\VendraLanguage\Filament\Clusters\Resources\Languages\Actions\SetDefaultLanguageTableAction;
+use Misaf\VendraLanguage\Filament\Clusters\Resources\Languages\LanguageResource;
+use Misaf\VendraLanguage\Models\Language;
+use Misaf\VendraLanguage\Support\Locales;
+use Misaf\VendraLanguage\Support\TranslationProgress;
+use Misaf\VendraSupport\Filament\Tables\Columns\CreatedAtColumn;
+use Misaf\VendraSupport\Filament\Tables\Columns\IsActiveToggleColumn;
+use Misaf\VendraSupport\Filament\Tables\Columns\IsDefaultIconColumn;
+use Misaf\VendraSupport\Filament\Tables\Columns\NameColumn;
+use Misaf\VendraSupport\Filament\Tables\Columns\RowIndexColumn;
+use Misaf\VendraSupport\Filament\Tables\Columns\UpdatedAtColumn;
+use Misaf\VendraSupport\Filament\Tables\Filters\QueryBuilder\Constraints\IsActiveConstraint;
+use Misaf\VendraSupport\Filament\Tables\Filters\QueryBuilder\Constraints\IsDefaultConstraint;
+use Misaf\VendraSupport\Filament\Tables\Filters\QueryBuilder\Constraints\PositionConstraint;
 
 final class LanguageTable
 {
-    public static function configure(Table $table): Table
+    /** @param class-string<resource> $resource */
+    public static function configure(Table $table, string $resource = LanguageResource::class): Table
     {
         /**
          * @var array<int, Column> $columns
          */
         $columns = [
-            TextColumn::make('row')
-                ->label('#')
-                ->rowIndex(),
+            RowIndexColumn::make(),
 
-            SpatieMediaLibraryImageColumn::make('image')
-                ->alignCenter()
-                ->collection('languages')
-                ->conversion('thumb-table')
-                ->label(__('vendra-language::attributes.image'))
-                ->stacked(),
-
-            TextColumn::make('name')
-                ->label(__('vendra-language::attributes.name'))
+            TextColumn::make('locale')
+                ->badge()
+                ->label(__('vendra-language::attributes.locale'))
+                ->icon(Heroicon::GlobeAlt)
                 ->searchable()
                 ->sortable(),
 
-            TextColumn::make('iso_code')
+            NameColumn::make()
+                ->state(fn (Language $record): string => Locales::name($record->locale)),
+
+            IsDefaultIconColumn::make(),
+
+            IsActiveToggleColumn::make()
+                ->disabled(fn (Language $record): bool => ! $resource::canEdit($record)),
+
+            TextColumn::make('translation_coverage')
                 ->badge()
-                ->label(__('vendra-language::attributes.iso_code'))
-                ->searchable()
-                ->sortable(),
+                ->color(function (Language $record, TranslationProgress $progress): string {
+                    ['percentage' => $percentage, 'total' => $total] = $progress->forLocale($record->locale);
 
-            ToggleColumn::make('is_default')
-                ->label(__('vendra-language::attributes.is_default')),
+                    return static::progressColor($percentage, $total);
+                })
+                ->description(function (Language $record, TranslationProgress $progress): string {
+                    ['percentage' => $percentage, 'remaining' => $remaining] = $progress->forLocale($record->locale);
 
-            ToggleColumn::make('status')
-                ->label(__('vendra-language::attributes.status'))
-                ->onIcon('heroicon-m-bolt'),
+                    return __('vendra-language::messages.coverage_summary', [
+                        'percentage' => $percentage,
+                        'remaining' => $remaining,
+                    ]);
+                })
+                ->label(__('vendra-language::attributes.translation_coverage'))
+                ->state(function (Language $record, TranslationProgress $progress): string {
+                    ['translated' => $translated, 'total' => $total] = $progress->forLocale($record->locale);
 
-            TextColumn::make('created_at')
-                ->badge()
-                ->dateTime('Y-m-d H:i')
-                ->extraCellAttributes(['dir' => 'ltr'])
-                ->label(__('vendra-language::attributes.created_at'))
-                ->sinceTooltip()
-                ->toggleable(isToggledHiddenByDefault: true),
+                    return "{$translated} / {$total}";
+                }),
 
-            TextColumn::make('updated_at')
-                ->badge()
-                ->dateTime('Y-m-d H:i')
-                ->extraCellAttributes(['dir' => 'ltr'])
-                ->label(__('vendra-language::attributes.updated_at'))
-                ->sinceTooltip()
-                ->toggleable(isToggledHiddenByDefault: true),
+            CreatedAtColumn::make(),
+
+            UpdatedAtColumn::make(),
         ];
 
         return $table
@@ -79,20 +92,29 @@ final class LanguageTable
                 [
                     QueryBuilder::make()
                         ->constraints([
-                            BooleanConstraint::make('is_default')
-                                ->label(__('vendra-language::attributes.is_default')),
+                            IsActiveConstraint::make(),
 
-                            BooleanConstraint::make('status')
-                                ->label(__('vendra-language::attributes.status')),
+                            IsDefaultConstraint::make(),
+
+                            TextConstraint::make('locale')
+                                ->label(__('vendra-language::attributes.locale')),
+
+                            PositionConstraint::make(),
                         ]),
                 ],
                 layout: FiltersLayout::AboveContentCollapsible,
             )
+            ->description(__('vendra-language::tables.description.languages'))
+            ->emptyStateHeading(__('vendra-language::tables.empty_state.heading.languages'))
+            ->emptyStateDescription(__('vendra-language::tables.empty_state.description.languages'))
+            ->emptyStateIcon(Heroicon::OutlinedLanguage)
             ->recordActions([
                 ActionGroup::make([
                     ViewAction::make(),
 
                     EditAction::make(),
+
+                    SetDefaultLanguageTableAction::make($resource),
 
                     DeleteAction::make(),
                 ]),
@@ -102,7 +124,17 @@ final class LanguageTable
                     DeleteBulkAction::make(),
                 ]),
             ])
-            ->defaultSort(column: 'position', direction: 'desc')
-            ->reorderable(column: 'position', direction: 'desc');
+            ->defaultSort(column: 'id', direction: 'desc')
+            ->reorderable(column: 'position');
+    }
+
+    private static function progressColor(int $percentage, int $total): string
+    {
+        return match (true) {
+            $total === 0 => 'gray',
+            $percentage === 100 => 'success',
+            $percentage > 0 => 'warning',
+            default => 'danger',
+        };
     }
 }

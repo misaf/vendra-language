@@ -10,14 +10,18 @@ use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\Column;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Enums\FiltersLayout;
 use Filament\Tables\Filters\QueryBuilder;
-use Filament\Tables\Filters\QueryBuilder\Constraints\SelectConstraint;
+use Filament\Tables\Filters\QueryBuilder\Constraints\TextConstraint;
 use Filament\Tables\Table;
-use Misaf\VendraLanguage\Enums\LanguageLineGroupEnum;
 use Misaf\VendraLanguage\Models\LanguageLine;
+use Misaf\VendraLanguage\Support\TranslationProgress;
+use Misaf\VendraSupport\Filament\Tables\Columns\CreatedAtColumn;
+use Misaf\VendraSupport\Filament\Tables\Columns\RowIndexColumn;
+use Misaf\VendraSupport\Filament\Tables\Columns\UpdatedAtColumn;
 
 final class LanguageLineTable
 {
@@ -27,14 +31,22 @@ final class LanguageLineTable
          * @var array<int, Column> $columns
          */
         $columns = [
-            TextColumn::make('row')
-                ->label('#')
-                ->rowIndex(),
+            RowIndexColumn::make(),
+
+            TextColumn::make('namespace')
+                ->alignStart()
+                ->badge()
+                ->label(__('vendra-language::attributes.namespace'))
+                ->icon(Heroicon::Cube)
+                ->placeholder('—')
+                ->searchable()
+                ->sortable(),
 
             TextColumn::make('group')
                 ->alignStart()
                 ->badge()
                 ->label(__('vendra-language::attributes.group'))
+                ->icon(Heroicon::Folder)
                 ->searchable()
                 ->sortable(),
 
@@ -47,26 +59,44 @@ final class LanguageLineTable
             TextColumn::make('text')
                 ->alignStart()
                 ->label(__('vendra-language::attributes.text'))
-                ->state(fn(LanguageLine $record): ?string => $record->getTranslation(app()->getLocale()))
-                ->wrap(),
+                ->state(fn (LanguageLine $record): ?string => $record->getTranslation(app()->getLocale())),
 
-            TextColumn::make('created_at')
-                ->alignCenter()
+            TextColumn::make('translation_progress')
                 ->badge()
-                ->dateTime('Y-m-d H:i')
-                ->extraCellAttributes(['dir' => 'ltr'])
-                ->label(__('vendra-language::attributes.created_at'))
-                ->sinceTooltip()
-                ->toggleable(isToggledHiddenByDefault: true),
+                ->color(function (LanguageLine $record, TranslationProgress $progress): string {
+                    ['percentage' => $percentage, 'total' => $total] = $progress->forLanguageLine($record);
 
-            TextColumn::make('updated_at')
-                ->alignCenter()
-                ->badge()
-                ->dateTime('Y-m-d H:i')
-                ->extraCellAttributes(['dir' => 'ltr'])
-                ->label(__('vendra-language::attributes.updated_at'))
-                ->sinceTooltip()
-                ->toggleable(isToggledHiddenByDefault: true),
+                    return static::progressColor($percentage, $total);
+                })
+                ->description(function (LanguageLine $record, TranslationProgress $progress): string {
+                    ['percentage' => $percentage, 'remaining' => $remaining] = $progress->forLanguageLine($record);
+
+                    return __('vendra-language::messages.coverage_summary', [
+                        'percentage' => $percentage,
+                        'remaining' => $remaining,
+                    ]);
+                })
+                ->label(__('vendra-language::attributes.translation_progress'))
+                ->state(function (LanguageLine $record, TranslationProgress $progress): string {
+                    ['translated' => $translated, 'total' => $total] = $progress->forLanguageLine($record);
+
+                    return "{$translated} / {$total}";
+                })
+                ->tooltip(function (LanguageLine $record, TranslationProgress $progress): ?string {
+                    ['missing_locales' => $missingLocales] = $progress->forLanguageLine($record);
+
+                    if ($missingLocales === []) {
+                        return null;
+                    }
+
+                    return __('vendra-language::messages.missing_locales', [
+                        'locales' => implode(', ', $missingLocales),
+                    ]);
+                }),
+
+            CreatedAtColumn::make(),
+
+            UpdatedAtColumn::make(),
         ];
 
         return $table
@@ -75,13 +105,22 @@ final class LanguageLineTable
                 [
                     QueryBuilder::make()
                         ->constraints([
-                            SelectConstraint::make('group')
-                                ->label(__('vendra-language::attributes.group'))
-                                ->options(LanguageLineGroupEnum::class),
+                            TextConstraint::make('namespace')
+                                ->label(__('vendra-language::attributes.namespace')),
+
+                            TextConstraint::make('group')
+                                ->label(__('vendra-language::attributes.group')),
+
+                            TextConstraint::make('key')
+                                ->label(__('vendra-language::attributes.key')),
                         ]),
                 ],
                 layout: FiltersLayout::AboveContentCollapsible,
             )
+            ->description(__('vendra-language::tables.description.language_lines'))
+            ->emptyStateHeading(__('vendra-language::tables.empty_state.heading.language_lines'))
+            ->emptyStateDescription(__('vendra-language::tables.empty_state.description.language_lines'))
+            ->emptyStateIcon(Heroicon::OutlinedChatBubbleBottomCenterText)
             ->recordActions([
                 ActionGroup::make([
                     ViewAction::make(),
@@ -96,6 +135,16 @@ final class LanguageLineTable
                     DeleteBulkAction::make(),
                 ]),
             ])
-            ->defaultSort(column: 'created_at', direction: 'desc');
+            ->defaultSort(column: 'id', direction: 'desc');
+    }
+
+    private static function progressColor(int $percentage, int $total): string
+    {
+        return match (true) {
+            $total === 0 => 'gray',
+            $percentage === 100 => 'success',
+            $percentage > 0 => 'warning',
+            default => 'danger',
+        };
     }
 }

@@ -4,47 +4,25 @@ declare(strict_types=1);
 
 namespace Misaf\VendraLanguage\Policies;
 
-use Illuminate\Auth\Access\HandlesAuthorization;
-use Illuminate\Contracts\Auth\Access\Authorizable;
 use Misaf\VendraLanguage\Enums\LanguageLinePolicyEnum;
-use Misaf\VendraLanguage\Models\LanguageLine;
+use Misaf\VendraSupport\Authorization\AuthorizesCreateAbilities;
+use Misaf\VendraSupport\Authorization\AuthorizesDeleteAbilities;
+use Misaf\VendraSupport\Authorization\AuthorizesSandboxMode;
+use Misaf\VendraSupport\Authorization\AuthorizesUpdateAbilities;
+use Misaf\VendraSupport\Authorization\AuthorizesViewAbilities;
+use Misaf\VendraSupport\Authorization\ResolvesPolicyPermissions;
 
 final class LanguageLinePolicy
 {
-    use HandlesAuthorization;
+    use AuthorizesCreateAbilities;
+    use AuthorizesDeleteAbilities;
+    use AuthorizesSandboxMode;
+    use AuthorizesUpdateAbilities;
+    use AuthorizesViewAbilities;
+    use ResolvesPolicyPermissions;
 
-    public function create(Authorizable $user): bool
+    protected static function permissionEnum(): string
     {
-        return $user->can(LanguageLinePolicyEnum::CREATE->value);
-    }
-
-    public function delete(Authorizable $user, LanguageLine $languageLine): bool
-    {
-        return $user->can(LanguageLinePolicyEnum::DELETE->value);
-    }
-
-    public function deleteAny(Authorizable $user): bool
-    {
-        return $user->can(LanguageLinePolicyEnum::DELETE_ANY->value);
-    }
-
-    public function replicate(Authorizable $user, LanguageLine $languageLine): bool
-    {
-        return $user->can(LanguageLinePolicyEnum::REPLICATE->value);
-    }
-
-    public function update(Authorizable $user, LanguageLine $languageLine): bool
-    {
-        return $user->can(LanguageLinePolicyEnum::UPDATE->value);
-    }
-
-    public function view(Authorizable $user, LanguageLine $languageLine): bool
-    {
-        return $user->can(LanguageLinePolicyEnum::VIEW->value);
-    }
-
-    public function viewAny(Authorizable $user): bool
-    {
-        return $user->can(LanguageLinePolicyEnum::VIEW_ANY->value);
+        return LanguageLinePolicyEnum::class;
     }
 }
